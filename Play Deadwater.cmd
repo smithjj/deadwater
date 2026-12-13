@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 set "GODOT=%USERPROFILE%\Downloads\Godot_v4.7.2-stable_win64.exe"
 if not exist "%GODOT%" set "GODOT=godot.exe"
-if not exist ".godot\imported\harbor-v2.png-*.ctex" (
+if not exist ".godot\imported\harbor-v3.png-*.ctex" (
     start "" /wait "%GODOT%" --headless --path . --import
     if errorlevel 1 goto :failed
 )

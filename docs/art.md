@@ -10,7 +10,7 @@ Primary request: An unforgettable graphic, gritty screen printed action thriller
 
 ## art/harbor-v2.png
 
-The main menu uses this revision of [the original painting](../art/harbor.png). The built-in ImageGen tool used the following edit prompt.
+This first revision of [the original painting](../art/harbor.png) completed the silhouette. The built-in ImageGen tool used the following edit prompt.
 
 ```text
 Use case: stylized concept art, single localized illustration edit.
@@ -19,6 +19,18 @@ Edit target: the supplied landscape Deadwater title painting, a rain-soaked mask
 One required visual change: In the original, the fictional charcoal and orange sci-fi carbine across the diver's chest has an abruptly chopped-off rear end in front of the chest radio. Paint the missing rear shoulder stock so this silhouette looks complete. Make the added buttstock very clearly visible as a single substantial, recognizable dark angular shape with a long sloping upper edge, a bold inset triangular panel, broad dark end pad, and a slim weathered orange paint accent, extending diagonally up and RIGHT on the same axis as the existing prop, across the vest in the foreground and ending at the front of the near shoulder, just to the left of the orange armband. The new artwork should span approximately from 68% across / 71% down the image to 81% across / 58% down the image. Its silhouette must be clear against the dark vest, defined with pale blue-grey rain-slick edge glints and an ink shadow. Keep the existing orange triple slashes. Give it the same scratched, wet graphite finish and finely inked distressed comic illustration style as the original. No floating pieces or gaps. Retain the rest of the existing carried prop and the current hand and arm pose. Do not add another weapon.
 
 Keep the original hood and luminous visor, orange sleeve bands, breathing hose, sun, distant port and cranes, rain and reflections, original dark teal tones and fine texture. Leave the dark left half untouched for the existing menu overlay. No added text, no typography, no logo, no UI, no border, no diagram, no changes to lighting, no cropping or reframing. Return just the full-bleed corrected title painting.
+```
+
+## art/harbor-v3.png
+
+The [current menu painting](../art/harbor-v3.png) corrects the perspective of the small amber detail in [the previous version](../art/harbor-v2.png). The built-in ImageGen tool used the following edit prompt.
+
+```text
+Edit target is the attached existing illustration of the hooded diver beside the harbor. Perform a single tiny, precise perspective correction on this video game background. Preserve the exact original wide landscape canvas, scale, composition, detail and lighting. Full bleed 16:9 painting only.
+
+The edit is confined to the small raised sight on the diagonal fictional prop in the lower center, about 59% across and 69% down. In this image it has a little orange glass shape on the lower left and a contradictory dark hollow opening facing the upper RIGHT. Fix that optical illusion. Keep exactly ONE visible end, the little warm reflective amber glass face at the lower LEFT. Completely REMOVE the dark opening on the upper RIGHT. In its place show ONE CONTINUOUS OPAQUE GRAPHITE SIDE PANEL, extending all the way from the orange face to the far right edge. Let the rear end disappear behind the side, with just a clean slanted silhouette against the harbor. No visible rear-facing plane, no rear rim, no arch, no second window, no hole. The side should read as a single flat blue-grey trapezoid in perspective with a narrow pale worn highlight on its top edge, subtle wet graphite texture, and restrained charcoal shadows, all consistent with the long diagonal below it. Preserve the original small scale and position. Make this simple shape read clearly at thumbnail size. Match the crisp ink, wet edges and distressed paint of the original illustration.
+
+Everything else stays unchanged. In particular preserve the angular shoulder stock with its orange accent and triangular inset, the orange slashes, diver's gloved hands and original pose, sleeve stripes, luminous visor, hood, breathing hose, sun disk, water and reflections, cranes and dark negative space on the left. Do not repaint, relight, zoom or crop the scene. Do not add any text, labels, interface, logos, inset, borders or new objects.
 ```
 
 ## art/quay.png

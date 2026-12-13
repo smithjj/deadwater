@@ -12,7 +12,7 @@ const REGIONS := [
 	Rect2(6,609,620,267),Rect2(639,630,615,205),Rect2(14,903,712,330),Rect2(784,923,388,294)
 ]
 const Yard = preload("res://src/yard.gd")
-const HARBOR = preload("res://art/harbor-v2.png")
+const HARBOR = preload("res://art/harbor-v3.png")
 const FULL := Rect2(0,0,1440,810)
 const MID := Vector2(720,405)
 const INK := Color("081319")
