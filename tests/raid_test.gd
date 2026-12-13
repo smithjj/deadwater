@@ -135,6 +135,53 @@ func projectile_tests():
 	game.tick_rounds(.30)
 	check(game.hp==game.max_hp-11,"swept hit at high speed")
 
+func pressure_tests():
+	range_setup(0)
+	var guard := Raider.new(game.pos+Vector2(520,0),Raider.RIFLE)
+	guard.delay = 0
+	game.velocity = Vector2.DOWN*243
+	guard.tick(game,DT)
+	check(not guard.sees,"walking keeps the original detection distance")
+	game.velocity = Vector2.DOWN*338
+	guard.tick(game,DT)
+	check(guard.sees and guard.windup==0,"sprint attracts attention before firing")
+	game.velocity = Vector2.DOWN*143
+	for i in 20:
+		guard.tick(game,DT)
+	check(guard.windup>0 and not guard.aim_locked(),"burst warns before locking")
+	check(Vector2.from_angle(guard.attack_angle).y>.06,"burst leads steady movement")
+	for i in 40:
+		if guard.aim_locked():
+			break
+		guard.tick(game,DT)
+	var lane := guard.attack_angle
+	game.velocity = Vector2.UP*243
+	game.pos.y -= 25
+	guard.tick(game,DT)
+	check(guard.aim_locked() and guard.windup>0 and guard.attack_angle==lane,"reversing after lock clears the lane")
+	game.pos = Vector2(296,1190)
+	guard.tick(game,DT)
+	check(not guard.sees and guard.windup==0 and guard.burst==0,"cover interrupts a locked burst")
+	range_setup(0)
+	var heavy := Raider.new(game.pos+Vector2(250,0),Raider.HEAVY)
+	heavy.delay = 1.0
+	heavy.struck(game,34,Vector2.RIGHT)
+	check(heavy.stun>0,"first hit staggers a heavy")
+	for i in 16:
+		heavy.tick(game,DT)
+	heavy.struck(game,34,Vector2.RIGHT)
+	check(heavy.stun==0,"rapid follow-up hits cannot pin a heavy")
+	for i in 60:
+		heavy.tick(game,DT)
+	heavy.struck(game,34,Vector2.RIGHT)
+	check(heavy.stun>0,"heavy can stagger again after a pause")
+	var near_guard := Raider.new(game.pos+Vector2(535,0),Raider.SCOUT)
+	var far_guard := Raider.new(game.pos+Vector2(740,0),Raider.SCOUT)
+	game.enemies = [near_guard,far_guard]
+	game.aim = Vector2.UP
+	game.fire()
+	check(near_guard.memory>0 and far_guard.memory==0,"only nearby patrols hear the shot")
+
 func weapon_tests():
 	game.armory.primary = 0
 	game.begin(true)
@@ -640,6 +687,7 @@ func run_tests():
 	game.armory.read(ConfigFile.new())
 	map_tests()
 	projectile_tests()
+	pressure_tests()
 	weapon_tests()
 	raid_tests()
 	for weapon in 3:

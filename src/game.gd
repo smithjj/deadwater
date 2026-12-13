@@ -663,8 +663,9 @@ func fire():
 	stage.blast(muzzle,aim,spec.kick,false,gun.id==Arsenal.MARLIN)
 	if gun.id!=Arsenal.MARLIN:
 		stage.eject(pos+aim*12,aim)
+	var hearing_radius := 670.0 if gun.id==Arsenal.BREAKER else 600.0
 	for enemy in enemies:
-		if enemy.pos.distance_to(pos)<(554 if gun.id==2 else 485):
+		if enemy.pos.distance_to(pos)<hearing_radius:
 			enemy.hear(pos)
 	var impacts := {}
 	var clank := false

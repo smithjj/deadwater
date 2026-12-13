@@ -288,7 +288,7 @@ func warning(e: Raider):
 	var dir := Vector2.from_angle(e.attack_angle)
 	var c := e.tint
 	var origin := e.pos
-	var locked := e.windup<.32
+	var locked := e.aim_locked()
 	var radius := 61 if e.boss else 33
 	draw_arc(origin,radius,-PI/2,-PI/2+TAU*t,48,c,3,true)
 	match e.attack:
@@ -320,5 +320,8 @@ func warning(e: Raider):
 			pool(origin+dir*42,36,Color(c,.8))
 		_:
 			var end: Vector2 = g.yard.clip(origin,origin+dir*(origin.distance_to(g.pos)+46))
-			draw_dashed_line(origin,end,Color(RED,.57),1.5,7)
+			if locked:
+				draw_line(origin,end,Color(RED,.85),1.8,true)
+			else:
+				draw_dashed_line(origin,end,Color(RED,.57),1.5,7)
 			pool(origin+dir*42,27,Color(RED,.65))

@@ -4,11 +4,14 @@ enum { RIFLE, SCOUT, HEAVY, HOUND, DEADEYE, RIGGER, BRASSJAW, SIREN, KILN }
 enum { BURST_FIRE, CHARGE, SNIPE, BARRAGE, SLAM, FAN, RING }
 const HEALTH := [92,66,158,84,72,116,1360,1300,1700]
 const SPEED := [111,153,86,198,95,104,151,169,92]
-const REACTION := [.5,.4,.66,.52,1.05,1.15,.72,.86,1.28]
+const REACTION := [.44,.35,.56,.52,1.05,1.15,.72,.86,1.28]
 const BURST := [3,2,5]
+const BURST_ALERT := .14
+const BURST_LOCK := .14
+const SPECIAL_LOCK := .32
 const DAMAGE := [11,9,14,18,27,20,24,15,24]
 const CADENCE := [.144,.12,.158]
-const RANGE := [522,522,522,280,730,510,380,610,585]
+const RANGE := [560,522,560,280,730,510,380,610,585]
 const DISTANCE := [315,169,315,85,480,345,110,345,300]
 const COLORS := [Color("ff5040"),Color("ff5040"),Color("ff5040"),Color("ff8740"),
 	Color("c38bff"),Color("c7f457"),Color("ffbd40"),Color("ff66cd"),Color("ff6032")]
@@ -26,6 +29,7 @@ var hp: int
 var flash := 0.0
 var recoil := 0.0
 var stun := 0.0
+var stagger_cooldown := 0.0
 var memory := 0.0
 var route := 0.0
 var patrol := 0.0
@@ -69,7 +73,7 @@ func _init(p: Vector2, t: int):
 func hear(p: Vector2):
 	if memory <= 0.0:
 		route = 0
-		delay = maxf(.31,delay)
+		delay = maxf(BURST_ALERT if kind<=HEAVY else .31,delay)
 	goal = p
 	memory = maxf(3.2,memory)
 
@@ -78,7 +82,12 @@ func struck(g, damage: int, dir: Vector2):
 	flash = .095
 	if not boss and charge_left<=0:
 		force += dir * minf(damage*4.5,475)
-		stun = .055 if g.gun.id==1 else .105
+		# Heavies flinch on the first hit, but sustained fire can't keep
+		# refreshing that flinch for the whole burst.
+		if stagger_cooldown<=0:
+			stun = .055 if g.gun.id==1 else .105
+			if kind==HEAVY:
+				stagger_cooldown = .60
 	hear(g.pos)
 	if boss and hp>0 and hp*2<=max_hp and not enraged:
 		enraged = true
@@ -130,6 +139,9 @@ func prepare(g):
 			g.sound.play("charge",-11,.76)
 	windup = warning
 
+func aim_locked() -> bool:
+	return windup<=(BURST_LOCK if attack==BURST_FIRE else SPECIAL_LOCK)
+
 func release(g):
 	if attack==CHARGE:
 		charge_left = 395.0 if boss else 304.0
@@ -138,7 +150,7 @@ func release(g):
 		g.detonate(self)
 		zones.clear()
 		recovery = .53 if attack==SLAM else .18
-		delay = (.53 if enraged else .81) if boss else 1.65
+		delay = (.48 if enraged else .72) if boss else 1.45
 	elif attack==BURST_FIRE:
 		burst = BURST[kind]
 	else:
@@ -160,9 +172,9 @@ func volley(g):
 			attack_angle += TAU/32
 	burst -= 1
 	if attack==BURST_FIRE:
-		delay = CADENCE[kind] if burst else randf_range(.83,1.4)
+		delay = CADENCE[kind] if burst else randf_range(.72,1.2)
 	else:
-		delay = .31 if burst else (1.28 if not boss else .65)
+		delay = .31 if burst else (1.15 if not boss else .58)
 
 func rush(g, dt: float):
 	var dir := Vector2.from_angle(attack_angle)
@@ -177,7 +189,7 @@ func rush(g, dt: float):
 	if hit or charge_left<=0 or source.distance_to(pos)<step*.97:
 		charge_left = 0
 		recovery = .75
-		delay = 1.05
+		delay = .94
 		g.stage.pulse(pos,55,tint)
 		if boss:
 			if enraged and not followup:
@@ -203,6 +215,7 @@ func tick(g, dt: float):
 	flash = maxf(0,flash-dt)
 	recoil *= exp(-17*dt)
 	stun = maxf(0,stun-dt)
+	stagger_cooldown = maxf(0,stagger_cooldown-dt)
 	delay = maxf(0,delay-dt)
 	recovery = maxf(0,recovery-dt)
 	patrol -= dt
@@ -212,6 +225,9 @@ func tick(g, dt: float):
 		return
 	var was_seen := sees
 	var vision := 730.0 if kind==DEADEYE else (635.0 if boss else 465.0)
+	# Running through the open gives patrols more time to react.
+	if kind<=HEAVY and g.velocity.length_squared()>300*300 and g.dash<=0:
+		vision = 565.0
 	sees = distance < vision+(115 if memory>0 else 0) and g.yard.clear(pos,g.pos)
 	# Melee enemies must path to a crossing before committing to a rush.
 	if sees and kind in [HOUND,BRASSJAW] and not g.yard.basins.is_empty():
@@ -222,7 +238,7 @@ func tick(g, dt: float):
 	var movement := Vector2.ZERO
 	if sees:
 		if not was_seen and memory <= 0:
-			delay = maxf(delay,.26)
+			delay = maxf(delay,BURST_ALERT if kind<=HEAVY else .26)
 			g.sound.play("phase" if boss else "alert",-11.0 if boss else -17.0,1.0,.05,-offset.x)
 		goal = g.pos
 		memory = 4.0
@@ -257,9 +273,15 @@ func tick(g, dt: float):
 			facing = lerp_angle(facing,movement.angle(),1-exp(-7*dt))
 	# Once committed, specialist attacks finish at the telegraphed location.
 	if windup>0:
-		var lock_time := .14 if attack==BURST_FIRE else .32
-		if sees and windup>lock_time and attack not in [SLAM,BARRAGE]:
-			attack_angle = (offset+g.velocity*.1).angle()
+		if sees and not aim_locked() and attack not in [SLAM,BARRAGE]:
+			# Burst fire anticipates steady movement, then commits to the
+			# displayed lane. A dodge or reversal can still clear the burst.
+			if attack==BURST_FIRE:
+				var flight: float = distance/(g.BURST_SPEED*g.HOSTILE_SPEED_SCALE)
+				var lead := minf(.36,BURST_LOCK+flight*.5)
+				attack_angle = (offset+g.velocity.limit_length(250)*lead).angle()
+			else:
+				attack_angle = (offset+g.velocity*.1).angle()
 		facing = attack_angle
 		windup = maxf(0,windup-dt)
 		if windup<=0:

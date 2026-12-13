@@ -35,7 +35,9 @@ Extraction banks your haul and advances the level. Dying, running out of time or
 | Tab | Hold to view the map |
 | Esc / F11 | Pause or go back / toggle fullscreen |
 
-The reticle widens as you move and fire. An amber ring shows where cover blocks your shot. A red dashed line warns of an incoming burst. Dodging gives you about **0.16 seconds of invulnerability** and cancels healing and reloading. Walk over blue drops to collect ammo and occasional medkits.
+The reticle widens as you move and fire. An amber ring shows where cover blocks your shot. Dodging gives you about **0.16 seconds of invulnerability** and cancels healing and reloading. Walk over blue drops to collect ammo and occasional medkits.
+
+Patrols spot you farther away when you sprint in the open. A dashed red line tracks your movement before a burst. When it turns solid, the aim is locked. Change direction or get behind cover. Heavies briefly resist further stagger after the first hit.
 
 ## Locations and bosses
 
