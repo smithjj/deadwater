@@ -342,7 +342,11 @@ func play_raid(weapon: int, seed_number: int):
 		if i%8==0 or waypoint.distance_to(game.pos)<5:
 			waypoint = game.yard.waypoint(game.pos,destination)
 		var move := game.pos.direction_to(waypoint)
-		if game.pos.distance_to(destination)<26:
+		if game.extraction>0:
+			# Strafe around the middle of the ring while waiting for the pickup.
+			var offset := game.evac.direction_to(game.pos)
+			move = (offset.orthogonal()+offset*(62-game.pos.distance_to(game.evac))/50.0).limit_length()
+		elif game.pos.distance_to(destination)<26:
 			move = Vector2.ZERO
 		if i%6==0 or nearest==null or nearest.hp<=0:
 			nearest = null
@@ -352,6 +356,7 @@ func play_raid(weapon: int, seed_number: int):
 				if distance<best and game.yard.clear(game.pos,e.pos):
 					best = distance
 					nearest = e
+		game.update_view(0)
 		var shoot: bool = nearest!=null and game.heal<=0 and game.gun.mag>0
 		game.trigger = shoot
 		if shoot:
@@ -664,15 +669,88 @@ func encounter_tests():
 		else:
 			game.finish("TIME EXPIRED")
 			check(game.credits==290 and game.extractions==2,"failed extraction loses bounty")
+	# Take the direct route and fight the exit guards while leaving Siren alive.
 	game.extractions = 5
-	game.begin()
-	game.cargo.append(["Relay coil",180])
-	game.haul = 180
-	game.pos = game.evac
-	step(430)
-	check(game.boss.hp>0 and game.extractions==6 and game.credits==1900,"boss is optional")
+	var bank := game.credits
+	play_raid(0,83)
+	check(game.boss.hp>0 and game.extractions==6 and game.credits==bank+game.haul,"boss is optional")
 	game.begin()
 	check(game.level==7 and not game.boss and game.bounty==0,"normal raid resumes after boss")
+
+func check_wave(before: int, count: int, destination: Vector2):
+	var arrivals := game.enemies.slice(before)
+	check(arrivals.size()==count,"response size at "+str(destination))
+	for enemy in arrivals:
+		check(not root.get_visible_rect().grow(70).has_point(root.canvas_transform*enemy.pos),"offscreen arrival")
+		check(game.yard.open(enemy.pos,34) and enemy.goal==destination,"clear spawn and reported target")
+		check(not game.yard.grid.get_id_path(game.yard.cell_for(enemy.pos),game.yard.cell_for(destination)).is_empty(),"responders can reach target")
+		for other in arrivals:
+			if other!=enemy:
+				check(other.pos.distance_to(enemy.pos)>=330,"separate approaches")
+
+func threat_tests():
+	seed(2026)
+	game.armory.read(ConfigFile.new())
+	for i in 12:
+		game.extractions = i
+		game.begin()
+		var tier: int = [1,1,2,2,3,3,4,4,5,5,5,5][i]
+		check(game.threat==tier and not game.exit_alert,"starting threat at level "+str(i+1))
+		var support := game.enemies.filter(func(e): return not e.boss and e.post not in game.yard.layout.posts)
+		check(support.size()==tier-1,"extra patrols at level "+str(i+1))
+		for guard in support:
+			check(game.yard.open(guard.pos,34) and guard.pos.distance_to(game.pos)>=710,"safe patrol deployment")
+			check(guard.hp==Raider.HEALTH[guard.kind],"no health scaling")
+		game.pos = game.evac
+		game.update_view(0)
+		game.tick_cargo(DT)
+		check(not game.exit_alert,"empty-handed scouting does not trigger the exit")
+		game.cargo.append(["Relay coil",180])
+		var before := game.enemies.size()
+		game.pos = game.evac.move_toward(game.yard.layout.start,500)
+		game.update_view(0)
+		game.tick_cargo(DT)
+		check(game.exit_alert==(tier>=2) and game.extraction==0,"early warning before the ring")
+		check_wave(before,2 if tier>=3 else 0,game.evac)
+		game.pos = game.yard.layout.start
+		game.tick_cargo(DT)
+		game.pos = game.evac
+		game.tick_cargo(DT)
+		check(game.enemies.size()==before+(2 if tier>=3 else 0),"exit response happens at most once")
+	game.extractions = 6
+	game.begin()
+	check(game.hostile_damage(Raider.RIFLE)==14,"level seven damage")
+	var rigger := Raider.new(game.pos+Vector2(195,0),Raider.RIGGER)
+	game.velocity = Vector2.RIGHT*242
+	rigger.prepare(game)
+	check(rigger.zones.size()==2 and rigger.zones[1].x>game.pos.x and rigger.windup>0,"second blast telegraphed ahead")
+	var guards := game.enemies.size()
+	game.interact = true
+	for crate in game.cases:
+		if crate.p.distance_to(game.evac)<800:
+			continue
+		game.pos = crate.p
+		game.update_view(0)
+		game.tick_cargo(1.0)
+		if game.cargo.size()==3:
+			break
+		check(game.threat==4 and game.enemies.size()==guards,"no early cargo wave")
+	check(game.cargo.size()==3 and game.threat==5,"third case raises threat")
+	check_wave(guards,3,game.pos)
+	check(game.Encounters.threat_for(1,6)==3 and game.Encounters.threat_for(9,9)==5,"cargo escalation and cap")
+	game.begin()
+	check(game.threat==4 and not game.exit_alert and game.cargo.is_empty(),"retry resets raid pressure")
+	game.enemies.clear()
+	game.take_hit(14,Vector2.LEFT)
+	game.take_hit(14,Vector2.UP)
+	check(game.hp==86,"simultaneous hits count once")
+	step(14)
+	game.take_hit(14,Vector2.UP)
+	check(game.hp==72,"next shot after grace still hurts")
+	game.begin(true)
+	check(game.threat==1 and game.enemies.size()==4,"range ignores raid threat")
+	game.begin(false,-1,Raider.RIGGER)
+	check(game.threat==1 and game.hostile_damage(Raider.RIGGER)==Raider.DAMAGE[Raider.RIGGER],"duels retain base difficulty")
 
 func run_tests():
 	seed(109)
@@ -725,6 +803,7 @@ func run_tests():
 	check(game.screen=="raid","escape resumes")
 	armory_tests()
 	encounter_tests()
+	threat_tests()
 	print("Deadwater: %d checks, %d failures" % [checks,failures])
 	await process_frame
 	game.queue_free()

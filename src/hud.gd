@@ -89,6 +89,13 @@ func mark(x:float,y:float,h:float,tint:Color):
 		var top := Vector2(x+h*(.46+i*.45),y)
 		draw_colored_polygon([top,top+Vector2(.32*h,0),top+Vector2(-.14*h,h),top+Vector2(-.46*h,h)],tint)
 
+func threat_meter(x: float, y: float, threat: int):
+	var tint := RED if threat==Encounters.MAX_THREAT else (ACCENT if threat>=3 else GOLD)
+	label("THREAT %d"%threat,x,y,15,tint,mono)
+	for i in Encounters.MAX_THREAT:
+		var p := Vector2(x+82+i*14,y-12)
+		draw_colored_polygon([p,p+Vector2(10,0),p+Vector2(5,12),p+Vector2(-5,12)],tint if i<threat else Color("41545c"))
+
 func chevron(p: Vector2,dir: int,tint: Color,size:=7.0):
 	draw_polyline([p+Vector2(-size*dir,-size),p,p+Vector2(-size*dir,size)],tint,2.5,true)
 
@@ -243,6 +250,7 @@ func menu():
 		rect(84+dx*i,y+83,dx-12,2,ACCENT if choices[i]==g.armory.primary else LINE)
 	var mod_name: String = Armory.MODS[g.armory.module][0].to_upper() if g.armory.module>=0 else "NO MODULE"
 	label(Arsenal.GUNS[g.armory.sidearm].name+"   /   "+mod_name,85,319,15,MUTED,mono)
+	threat_meter(348,319,Encounters.threat_for(level))
 	command("deploy","DEPLOY",84,441,w,true,"[ ENTER ]")
 	text_button("armory","Armory",84,538,232)
 	text_button("intel","Enemy intel",84,577,232)
@@ -294,7 +302,8 @@ func subpage():
 				rect(x,y-23,116,31,Color("223941"))
 				label(controls[i][0],x+58,y,17,TEAL,mono,1)
 				label(controls[i][1],x+132,y,20,PAPER,regular)
-			label("Walk over blue drops for ammo and meds. Fire to cancel a reload.",368,599,18,MUTED,regular)
+			label("Walk over blue drops for ammo and meds. Fire to cancel a reload.",368,582,18,MUTED,regular)
+			label("Threat rises every two levels and every three cases, up to 5.",368,607,18,GOLD,regular)
 		"settings":
 			var names := ["Master volume","Camera shake","Music & rain","Fullscreen"]
 			for i in 4:
@@ -457,12 +466,15 @@ func raid_hud():
 		if not g.boss and not g.enemies.is_empty():
 			enemy_bar(g.enemies[0])
 	else:
-		rect(30,28,299,85,PANEL)
-		rect(30,28,4,85,objective_color)
+		rect(30,28,299,113,PANEL)
+		rect(30,28,4,113,objective_color)
 		icon("case" if collect else "exit",Vector2(62,54),objective_color)
 		label("SEARCH A CASE" if collect else "REACH EXTRACTION",86,62,21,PAPER)
 		label("CARGO    %d CR"%g.haul,53,93,17,GOLD,mono)
 		label("%d M"%distance,309,93,17,objective_color,mono,2)
+		threat_meter(53,123,g.threat)
+		if g.exit_alert:
+			label("EXIT ALERT",309,123,15,RED,mono,2)
 		var timer_x := 1076 if g.boss else 720
 		rect(timer_x-61,26,122,45,PANEL)
 		label(duration(g.remaining),timer_x,58,27,alert,mono,1)
@@ -471,10 +483,10 @@ func raid_hud():
 		label("%02d  %s"%[g.level,g.yard.layout.name.to_upper()],1212,189,14,MUTED,mono)
 		label("[TAB]",1399,189,15,PAPER,mono,2)
 		if g.boss:
-			rect(30,119,299,40,PANEL)
-			boss_mark(Vector2(54,139),10)
-			label("BOUNTY" if g.bounty else Encounters.NAMES[g.boss.kind].to_upper(),75,145,16,PAPER,mono)
-			label("+%d CR"%Encounters.BOUNTY,312,145,16,TEAL if g.bounty else GOLD,mono,2)
+			rect(30,147,299,40,PANEL)
+			boss_mark(Vector2(54,167),10)
+			label("BOUNTY" if g.bounty else Encounters.NAMES[g.boss.kind].to_upper(),75,173,16,PAPER,mono)
+			label("+%d CR"%Encounters.BOUNTY,312,173,16,TEAL if g.bounty else GOLD,mono,2)
 	if g.boss and g.boss.hp>0 and (g.drill>=0 or g.boss.memory>0 or g.boss.pos.distance_to(g.pos)<675):
 		enemy_bar(g.boss)
 	# Health and dodge recovery.
@@ -506,7 +518,10 @@ func raid_hud():
 	if not FULL.grow(-68).has_point(projected):
 		var dir := projected-MID
 		var edge := MID+dir/maxf(absf(dir.x)/633,absf(dir.y)/287)
-		edge.y = clampf(edge.y,222 if edge.x>1148 else 139,642)
+		var top := 222 if edge.x>1148 else 139
+		if edge.x<353 and g.drill<0:
+			top = 212 if g.boss else 166
+		edge.y = clampf(edge.y,top,642)
 		draw_circle(edge,21,PANEL)
 		draw_arc(edge,20,0,TAU,32,objective_color,1.5,true)
 		draw_set_transform(edge,dir.angle())

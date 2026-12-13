@@ -82,12 +82,11 @@ func struck(g, damage: int, dir: Vector2):
 	flash = .095
 	if not boss and charge_left<=0:
 		force += dir * minf(damage*4.5,475)
-		# Heavies flinch on the first hit, but sustained fire can't keep
-		# refreshing that flinch for the whole burst.
+		# Heavies and higher-threat patrols resist repeated flinches.
 		if stagger_cooldown<=0:
 			stun = .055 if g.gun.id==1 else .105
-			if kind==HEAVY:
-				stagger_cooldown = .60
+			if kind==HEAVY or g.threat>=3:
+				stagger_cooldown = .60 if kind==HEAVY else .38
 	hear(g.pos)
 	if boss and hp>0 and hp*2<=max_hp and not enraged:
 		enraged = true
@@ -109,6 +108,7 @@ func prepare(g):
 		_: attack = BURST_FIRE
 	pattern += 1
 	warning = REACTION[kind]*(.82 if enraged else 1.0)
+	warning *= 1.0-(g.threat-1)*(.055 if attack==BURST_FIRE else .04)
 	match attack:
 		CHARGE:
 			g.sound.play("charge",-10,.78 if boss else 1.15,.02,pos.x-g.pos.x)
@@ -122,6 +122,10 @@ func prepare(g):
 		BARRAGE:
 			zone_radius = 92 if boss else 79
 			zones.append(g.pos)
+			if not boss and g.threat>=4 and g.velocity.length()>80:
+				var ahead: Vector2 = g.pos+g.velocity.normalized()*163
+				if g.yard.open(ahead,2):
+					zones.append(ahead)
 			if boss:
 				for side in [-1,1]:
 					var across: Vector2 = dir.orthogonal()*side*182
@@ -161,7 +165,8 @@ func release(g):
 func volley(g):
 	recoil = 5
 	if attack==BURST_FIRE:
-		g.enemy_fire(self,attack_angle+randf_range(-.063,.063))
+		var spread: float = .063-.005*(g.threat-1)
+		g.enemy_fire(self,attack_angle+randf_range(-spread,spread))
 	else:
 		for i in lanes.size():
 			var speed := 1110.0 if attack==SNIPE else (485.0 if attack==FAN else 390.0)
@@ -185,7 +190,7 @@ func rush(g, dt: float):
 	phase += step*.09
 	var hit: bool = pos.distance_to(g.pos)<radius+17 and g.dash<=0 and g.yard.clear(pos,g.pos)
 	if hit:
-		g.take_hit(DAMAGE[kind],dir)
+		g.take_hit(g.hostile_damage(kind),dir)
 	if hit or charge_left<=0 or source.distance_to(pos)<step*.97:
 		charge_left = 0
 		recovery = .75
@@ -216,7 +221,8 @@ func tick(g, dt: float):
 	recoil *= exp(-17*dt)
 	stun = maxf(0,stun-dt)
 	stagger_cooldown = maxf(0,stagger_cooldown-dt)
-	delay = maxf(0,delay-dt)
+	var intensity: int = g.threat-1
+	delay = maxf(0,delay-dt*(1.0+.09*intensity))
 	recovery = maxf(0,recovery-dt)
 	patrol -= dt
 	route -= dt
@@ -228,7 +234,7 @@ func tick(g, dt: float):
 	# Running through the open gives patrols more time to react.
 	if kind<=HEAVY and g.velocity.length_squared()>300*300 and g.dash<=0:
 		vision = 565.0
-	sees = distance < vision+(115 if memory>0 else 0) and g.yard.clear(pos,g.pos)
+	sees = distance < vision+(115+12*intensity if memory>0 else 0) and g.yard.clear(pos,g.pos)
 	# Melee enemies must path to a crossing before committing to a rush.
 	if sees and kind in [HOUND,BRASSJAW] and not g.yard.basins.is_empty():
 		sees = g.yard.walkable(pos,g.pos,16.0)
@@ -239,6 +245,8 @@ func tick(g, dt: float):
 	if sees:
 		if not was_seen and memory <= 0:
 			delay = maxf(delay,BURST_ALERT if kind<=HEAVY else .26)
+			if intensity>0:
+				g.alert_patrols(g.pos,550+intensity*45)
 			g.sound.play("phase" if boss else "alert",-11.0 if boss else -17.0,1.0,.05,-offset.x)
 		goal = g.pos
 		memory = 4.0
@@ -248,7 +256,8 @@ func tick(g, dt: float):
 		if patrol < 0:
 			strafe *= -1
 			patrol = randf_range(.75,1.95)
-		if delay<=0 and stun<=0 and windup<=0 and burst==0 and distance<RANGE[kind]:
+		var reach: int = RANGE[kind]+intensity*14 if kind<=HEAVY else RANGE[kind]
+		if delay<=0 and stun<=0 and windup<=0 and burst==0 and distance<reach:
 			prepare(g)
 	else:
 		if attack==BURST_FIRE:
@@ -278,8 +287,8 @@ func tick(g, dt: float):
 			# displayed lane. A dodge or reversal can still clear the burst.
 			if attack==BURST_FIRE:
 				var flight: float = distance/(g.BURST_SPEED*g.HOSTILE_SPEED_SCALE)
-				var lead := minf(.36,BURST_LOCK+flight*.5)
-				attack_angle = (offset+g.velocity.limit_length(250)*lead).angle()
+				var lead := minf(.36+.075*intensity,BURST_LOCK+flight*(.5+.085*intensity))
+				attack_angle = (offset+g.velocity.limit_length(250+22*intensity)*lead).angle()
 			else:
 				attack_angle = (offset+g.velocity*.1).angle()
 		facing = attack_angle
@@ -298,7 +307,10 @@ func tick(g, dt: float):
 			movement += between.normalized()*(58-between.length())*.035
 	if windup>0 or burst>0 or recovery>0 or charge_left>0:
 		movement *= .25 if attack==BURST_FIRE else 0.0
-	vel = vel.move_toward(movement.limit_length()*SPEED[kind]*(.15 if stun>0 else 1.0),dt*900)
+	var speed: float = SPEED[kind]*(1.0+intensity*.075)
+	if not sees and memory>0:
+		speed *= 1.0+intensity*.055
+	vel = vel.move_toward(movement.limit_length()*speed*(.15 if stun>0 else 1.0),dt*900)
 	phase += vel.length()*dt*.085
 	pos = g.yard.move_body(pos,(vel+force)*dt,22 if boss else 17)
 	force *= exp(-10*dt)

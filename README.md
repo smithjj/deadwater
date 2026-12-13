@@ -39,6 +39,16 @@ The reticle widens as you move and fire. An amber ring shows where cover blocks 
 
 Patrols spot you farther away when you sprint in the open. A dashed red line tracks your movement before a burst. When it turns solid, the aim is locked. Change direction or get behind cover. Heavies briefly resist further stagger after the first hit.
 
+## Threat
+
+The threat meter on the title screen shows the danger at deployment. Threat starts at **1**, rises every two levels and caps at **5**. Every third case raises threat by one for the rest of the raid. Reinforcements still arrive at the cap.
+
+Higher threat brings more patrols, quicker attacks and heavier hits. Enemy health stays the same. Medkits drop every third, fourth or fifth takedown depending on your starting threat. Bosses always drop one.
+
+- **Threat 2** brings coordinated patrols. Approaching extraction with cargo alerts nearby guards before you reach the ring.
+- **Threat 3** draws patrols to your first case and sends backup to the exit when the alert sounds. Regular enemies briefly resist repeated staggers.
+- **Threat 4 and 5** add Hounds to incoming cargo and final-minute waves. Riggers can mark a second blast zone ahead of you.
+
 ## Locations and bosses
 
 Each extraction moves you to the next location. Retries keep the layout, but patrols, case locations and the active exit can change.

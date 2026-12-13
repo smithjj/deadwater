@@ -13,6 +13,8 @@ const EVAC_TIME := 3.5
 const RAID_TIME := 300.0
 const HOSTILE_SPEED_SCALE := 1.25
 const BURST_SPEED := 630.0
+const HURT_DURATION := .42
+const HIT_GRACE := .10
 const BASE_ZOOM := 1.125
 
 var yard := Yard.new()
@@ -30,6 +32,8 @@ var scan_cd := 0.0
 var credits := 0
 var extractions := 0
 var level := 1
+var threat := 1
+var exit_alert := false
 var boss: Raider
 var bounty := 0
 var intel_kind := Raider.BRASSJAW
@@ -308,6 +312,8 @@ func _input(event):
 
 func begin(practice := false, preview := -1, opponent := -1):
 	level = extractions+1
+	threat = 1 if practice or opponent>=0 else Encounters.threat_for(level)
+	exit_alert = false
 	boss = null
 	bounty = 0
 	drill = opponent
@@ -407,6 +413,7 @@ func begin(practice := false, preview := -1, opponent := -1):
 		if boss and boss.pos.distance_to(yard.layout.posts[i])<370:
 			continue
 		enemies.append(Raider.new(yard.layout.posts[i],roster[i]))
+	deploy_support()
 	set_screen("raid")
 	update_view(0)
 	sound.play("ready",-13)
@@ -663,7 +670,7 @@ func fire():
 	stage.blast(muzzle,aim,spec.kick,false,gun.id==Arsenal.MARLIN)
 	if gun.id!=Arsenal.MARLIN:
 		stage.eject(pos+aim*12,aim)
-	var hearing_radius := 670.0 if gun.id==Arsenal.BREAKER else 600.0
+	var hearing_radius := (670.0 if gun.id==Arsenal.BREAKER else 600.0)+40*(threat-1)
 	for enemy in enemies:
 		if enemy.pos.distance_to(pos)<hearing_radius:
 			enemy.hear(pos)
@@ -736,13 +743,17 @@ func fire():
 				sound.play("success",-8)
 				stage.pulse(enemy.pos,160,enemy.tint)
 			if drill<0:
-				drops.append({"p":enemy.pos,"med":enemy.boss or kills%3==0})
+				var med_interval := 3+Encounters.threat_for(level)/2
+				drops.append({"p":enemy.pos,"med":enemy.boss or kills%med_interval==0})
 	hitmarker = .19 if lethal else .12
 	if lethal:
 		freeze = .038 if gun.id in [Arsenal.BREAKER,Arsenal.MARLIN] else .023
 		sound.play("kill",-10)
 	else:
 		sound.play("hit",-8)
+
+func hostile_damage(kind: int) -> int:
+	return roundi(Raider.DAMAGE[kind]*(1.0+.10*(threat-1)))
 
 func enemy_fire(enemy: Raider, angle: float, speed := BURST_SPEED, audible := true):
 	var dir := Vector2.from_angle(angle)
@@ -760,7 +771,7 @@ func enemy_fire(enemy: Raider, angle: float, speed := BURST_SPEED, audible := tr
 	# Scale flight time inversely to keep each pattern's original reach.
 	var reach := maxf(800.0,1.22*speed)
 	speed *= HOSTILE_SPEED_SCALE
-	rounds.append({"p":p+dir*19,"dir":dir,"damage":Raider.DAMAGE[enemy.kind],
+	rounds.append({"p":p+dir*19,"dir":dir,"damage":hostile_damage(enemy.kind),
 		"speed":speed,"tint":enemy.tint,"life":reach/speed})
 
 func detonate(enemy: Raider):
@@ -773,14 +784,15 @@ func detonate(enemy: Raider):
 	sound.play("slam",-6,.85 if enemy.boss else 1.14)
 	# Multiple overlapping circles in the same volley only deal damage once.
 	if hit:
-		take_hit(Raider.DAMAGE[enemy.kind],direction)
+		take_hit(hostile_damage(enemy.kind),direction)
 
 func take_hit(damage: int, dir: Vector2):
-	if dash>0 or protection>0 or screen!="raid":
+	# A cluster of simultaneous impacts should give one readable hit.
+	if dash>0 or protection>0 or screen!="raid" or hurt>HURT_DURATION-HIT_GRACE:
 		return
 	hp = maxi(0,hp-damage)
 	danger = -dir
-	hurt = .42
+	hurt = HURT_DURATION
 	kick += dir*6
 	trauma = 4
 	sound.play("hurt",-6)
@@ -843,14 +855,25 @@ func tick_cargo(dt: float):
 			searching = 0
 			notice(crate.item[0].to_upper()+"   +%d CR"%crate.item[1],Color("ffca62"))
 			sound.play("pick",-6)
+			threat = Encounters.threat_for(level,cargo.size())
+			if cargo.size()==1 and threat>=3:
+				alert_patrols(pos,900)
 			if cargo.size()%3==0:
-				reinforce()
+				reinforce(pos)
+				notice("REINFORCEMENTS   /   +%d CR"%crate.item[1],Color("ff9846"))
 	else:
 		searching = 0
 	if remaining<60 and not late_wave:
 		late_wave = true
-		reinforce()
+		reinforce(pos)
 		notice("ONE MINUTE LEFT",Color("ff7443"))
+	if not exit_alert and threat>=2 and not cargo.is_empty() and pos.distance_to(evac)<710:
+		exit_alert = true
+		alert_patrols(evac,930)
+		if threat>=3:
+			reinforce(evac,true)
+		notice("EXIT ALERT   /   GUARDS MOBILIZED",Color("ff7443"))
+		sound.play("alert",-9)
 	if not cargo.is_empty() and pos.distance_to(evac)<108:
 		if extraction==0:
 			sound.play("ready",-9)
@@ -863,17 +886,70 @@ func tick_cargo(dt: float):
 	else:
 		extraction = 0
 
-func reinforce():
-	var spots: Array = yard.layout.posts.duplicate()
-	spots.shuffle()
+func alert_patrols(point: Vector2, radius: float):
+	# One report of a position, never continuous tracking through cover.
+	for enemy in enemies:
+		if not enemy.boss and not enemy.sees and enemy.pos.distance_to(point)<radius:
+			enemy.hear(point)
+			enemy.memory = maxf(enemy.memory,6.0)
+
+func free_post(p: Vector2) -> bool:
+	if not yard.open(p,34):
+		return false
+	for enemy in enemies:
+		if p.distance_to(enemy.pos)<(370 if enemy.boss else 92):
+			return false
+	return true
+
+func deploy_support():
+	if threat<2:
+		return
+	# Back up the active exit first, then distribute pairs across the interior.
+	var posts: Array = yard.layout.posts.slice(1,13)
+	posts.shuffle()
+	posts.push_front(yard.layout.posts[13+yard.layout.exits.find(evac)])
 	var count := 0
-	for p in spots:
-		var distance := pos.distance_to(p)
-		if distance>800 and distance<1350:
-			var enemy := Raider.new(p,1 if count==0 else 0)
-			enemy.hear(pos)
-			enemy.memory = 11
-			enemies.append(enemy)
+	for post in posts:
+		for i in 8:
+			var p: Vector2 = post+Vector2.from_angle(i*TAU/8)*145
+			if p.distance_to(pos)<710 or p.distance_to(evac)<150 or not free_post(p):
+				continue
+			if not yard.walkable(post,p,20):
+				continue
+			var kind: int = [Raider.SCOUT,Raider.RIFLE,Raider.HOUND][count%3]
+			enemies.append(Raider.new(p,kind))
 			count += 1
-			if count==2:
-				break
+			break
+		if count>=threat-1:
+			return
+
+func reinforce(destination: Vector2, guarding_exit := false):
+	# Bring squads in from outside the view, on separate approaches.
+	var spots: Array[Vector2] = []
+	var view := get_viewport().get_visible_rect().grow(70)
+	var camera := get_viewport().canvas_transform
+	for i in 32:
+		var dir := Vector2.from_angle(TAU*i/32)
+		for radius in [610,790,980]:
+			var p: Vector2 = pos+dir*radius
+			if view.has_point(camera*p) or not free_post(p):
+				continue
+			spots.append(p)
+			break
+	spots.sort_custom(func(a,b): return a.distance_squared_to(destination)<b.distance_squared_to(destination))
+	var members := [Raider.SCOUT,Raider.RIFLE]
+	if threat>=4 and not guarding_exit:
+		members.append(Raider.HOUND)
+	var arrivals: Array[Vector2] = []
+	for p in spots:
+		if arrivals.size()>=members.size() or enemies.size()>=32:
+			break
+		if arrivals.any(func(other): return other.distance_to(p)<330):
+			continue
+		if yard.grid.get_id_path(yard.cell_for(p),yard.cell_for(destination)).is_empty():
+			continue
+		var enemy := Raider.new(p,members[arrivals.size()])
+		enemy.hear(destination)
+		enemy.memory = 11
+		enemies.append(enemy)
+		arrivals.append(p)
